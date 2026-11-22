@@ -158,7 +158,10 @@ public class ProdutoCatalogoFixRunner implements ApplicationRunner {
             produto.setNome(def.nome());
             produto.setDescricao(def.descricao());
             produto.setPrecoVenda(def.preco());
-            produto.setImagemUrl(def.imagemUrl());
+            // Foto enviada pelo app fica; só volta para a foto padrão quando não há foto própria.
+            if (!FotosProduto.enviadaPeloApp(produto.getImagemUrl())) {
+                produto.setImagemUrl(def.imagemUrl());
+            }
             produto.setUnidade("UN");
             produto.setAtivo(1);
             if (produto.getEstoque() == null) {

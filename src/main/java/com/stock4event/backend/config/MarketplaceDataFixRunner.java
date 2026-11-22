@@ -193,7 +193,10 @@ public class MarketplaceDataFixRunner implements ApplicationRunner {
         produto.setNome(fix.nome());
         produto.setDescricao(fix.descricao());
         produto.setPrecoVenda(fix.preco());
-        produto.setImagemUrl(fix.imagemUrl());
+        // Foto enviada pelo app fica; só volta para a foto padrão quando não há foto própria.
+        if (!FotosProduto.enviadaPeloApp(produto.getImagemUrl())) {
+            produto.setImagemUrl(fix.imagemUrl());
+        }
         produto.setAtivo(1);
         if (produto.getEstoque() == null) {
             produto.setEstoque(BigDecimal.valueOf(fix.estoqueInicial()));
