@@ -192,7 +192,7 @@ public class NotificacaoService {
         List<Empresa> fornecedoras = empresaRepository.findByTipoInAndIdNot(TIPOS_DISTRIBUIDORA_DESTAQUE, empresaCompradoraId);
         String[][] promos = {
                 {"10% OFF em Heineken", "Válido até domingo — mínimo 2 fardos."},
-                {"Frete grátis", "Compras acima de R$ 500 na região metropolitana."},
+                {"Frete grátis", "Compras a partir de R$ 500 na mesma cidade da distribuidora."},
                 {"Pack Skol -15%", "Promoção de atacado para bares e quiosques."},
                 {"Red Bull 2ª unidade -20%", "Ideal para eventos e festas juninas."},
                 {"Coca-Cola 2L combo", "Leve 10 garrafas e ganhe 1 fardo de água."},

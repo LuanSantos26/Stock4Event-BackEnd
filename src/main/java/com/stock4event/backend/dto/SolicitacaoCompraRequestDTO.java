@@ -36,6 +36,7 @@ public class SolicitacaoCompraRequestDTO {
     @Size(max = 10)
     private String tipoEntrega;
 
+    /** Ignorado: o servidor calcula o frete (FreteService). Mantido para versões antigas do app. */
     private BigDecimal taxaEntrega;
 
     @Size(max = 120)

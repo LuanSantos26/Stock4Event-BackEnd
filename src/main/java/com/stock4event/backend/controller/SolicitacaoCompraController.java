@@ -1,5 +1,7 @@
 package com.stock4event.backend.controller;
 
+import com.stock4event.backend.dto.SimulacaoCompraRequestDTO;
+import com.stock4event.backend.dto.SimulacaoCompraResponseDTO;
 import com.stock4event.backend.dto.SolicitacaoCompraRequestDTO;
 import com.stock4event.backend.dto.SolicitacaoCompraResponseDTO;
 import com.stock4event.backend.dto.StatusSolicitacaoRequestDTO;
@@ -28,6 +30,12 @@ public class SolicitacaoCompraController {
     public ResponseEntity<SolicitacaoCompraResponseDTO> criar(
             @Valid @RequestBody SolicitacaoCompraRequestDTO dto) {
         return ResponseEntity.status(201).body(solicitacaoCompraService.criar(dto));
+    }
+
+    /** Frete, desconto do plano e total de um pedido, antes de criar (não grava nada). */
+    @PostMapping("/simular")
+    public SimulacaoCompraResponseDTO simular(@Valid @RequestBody SimulacaoCompraRequestDTO dto) {
+        return solicitacaoCompraService.simular(dto);
     }
 
     @GetMapping("/{id}")

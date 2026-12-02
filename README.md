@@ -1,159 +1,178 @@
-# ⚙️ Stock4event - Backend API
+# ⚙️ Stock4event — Back-end (API REST)
 
-[![Java](https://img.shields.io/badge/Java-17-007396?style=for-the-badge&logo=java&logoColor=white)](https://www.java.com/)
-[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.4.0-6DB33F?style=for-the-badge&logo=spring-boot&logoColor=white)](https://spring.io/projects/spring-boot)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Java](https://img.shields.io/badge/Java-17-007396?style=for-the-badge&logo=openjdk&logoColor=white)](https://openjdk.org/)
+[![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.4-6DB33F?style=for-the-badge&logo=spring-boot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 
-O **Stock4event Backend** é a inteligência e persistência de dados do ecossistema Stock4event. Desenvolvido com **Java 17** e **Spring Boot**, a API REST foi projetada para centralizar e otimizar a gestão operacional de estoques, vendas, eventos e controle financeiro de forma ágil e segura.
+API do **Stock4event**, o aplicativo que liga distribuidoras de bebidas a quem compra para eventos (bares, barracas, quiosques e organizadores). Ela guarda os dados no PostgreSQL e aplica as regras de compra, logística, estoque, PDV, financeiro e relatórios.
 
-Este repositório fornece os dados e validações consumidas pelo [Aplicativo Mobile Stock4event](https://github.com/marcelo435/Mobile).
+O app que consome esta API fica no repositório **Stock4Event-FrontEnd**.
 
 ---
 
-## 👥 Arquitetura e Perfis
+## 📚 Documentação
 
-A API fornece as permissões e dados para os dois fluxos principais do aplicativo, tratando as regras de negócio de cada ponta:
+| Documento | O que tem |
+| --- | --- |
+| [Arquitetura](docs/arquitetura.md) | Camadas, segurança (JWT), dados iniciais e serviços externos |
+| [API REST](docs/api.md) | Os 98 endpoints por recurso, autenticação, erros e exemplos |
+| [Banco de dados](docs/banco-de-dados.md) | Diagrama entidade-relacionamento e dicionário das 20 tabelas |
+| [Requisitos e regras de negócio](docs/requisitos-e-regras.md) | Requisitos funcionais e não funcionais, regras e etapas do pedido |
 
-| Perfil | Tipo no Banco (`empresa.tipo`) | Permissões na API |
-| ----- | ----- | ----- |
-| **Cliente** | `CLIENTE` | Pode realizar pedidos de compra, montar barracas/quiosques e gerenciar estoques locais. |
-| **Fornecedor** | `DISTRIBUIDOR` | Disponibiliza produtos no Marketplace, gerencia catálogo e atualiza status de envios. |
-| **Ambos** | `AMBOS` | Acumula as permissões de compra no atacado e venda no varejo. |
+Com a API rodando, a documentação interativa (Swagger) fica em **http://localhost:8080/swagger**.
+
+---
+
+## 👥 Perfis
+
+| Perfil | `empresas.tipo` | O que faz na API |
+| --- | --- | --- |
+| **Cliente** | `CLIENTE` | Compra no marketplace, acompanha e conclui a entrega, monta quiosques, vende pelo PDV, baixa relatório de compras |
+| **Fornecedor** | `DISTRIBUIDOR` | Publica produtos, recebe pedidos, avança as etapas da entrega, cadastra caminhoneiros, baixa relatório de vendas |
+| **Ambos** | `AMBOS` | Compra e vende com a mesma conta |
 
 ---
 
 ## 🚀 Funcionalidades
 
-* **🔒 Autenticação e Segurança:** Login via JWT, hash de senhas com BCrypt e controle de acesso aos endpoints.
-* **🛍️ Gestão de Pedidos:** Registro de solicitações de compra e pedidos de PDV, interligados com a baixa de produtos.
-* **📦 Estoque e Marketplace:** Catálogo de produtos, atualização automática de saldo e listagem de fornecedores disponíveis.
-* **🎪 Eventos e Barracas:** Cadastro de quiosques e distribuição do estoque global da empresa para operações de eventos.
-* **📊 Módulo Financeiro:** Cálculos de lucro, margem, histórico de vendas e consultas agrupadas por período.
-* **🚚 Logística:** Gestão de caminhoneiros e motoristas, rotas, e simulação de linha do tempo de entrega baseada em status.
-* **💳 Meios de Pagamento:** Gestão de cartões (mascarados) e chaves Pix salvas por empresa.
-* **📁 Uploads:** Rota de upload e armazenamento estático local de imagens de produtos e logotipos.
+- **Autenticação:** cadastro de empresa e usuário, login com token JWT (24 horas) e senhas com hash BCrypt.
+- **Marketplace:** distribuidoras, catálogo com preço por unidade e por palete fechado, fotos e código de barras.
+- **Pedidos:** checkout com entrega ou retirada; um pedido por distribuidora; etapas avançadas pelo fornecedor e conclusão feita só pelo cliente.
+- **Estoque e PDV:** estoque creditado ao concluir a compra, quiosques com estoque próprio e venda no PDV com troco e comprovante.
+- **Financeiro:** resumo, gráficos mensais (vendas, compras, lucro × compras) e movimento de estoque do dia.
+- **Relatórios:** vendas (fornecedor) ou compras (cliente) por dia, mês ou ano.
+- **Notificações:** o fornecedor recebe só avisos de pedidos; o cliente, de compras, promoções e ofertas.
+- **Logística:** caminhoneiros, entregas vinculadas e previsão de chegada.
+- **Pagamentos:** dados bancários e chave PIX de recebimento, cartões mascarados, chaves PIX e formas de pagamento salvas.
+- **Fotos:** upload de foto de produto (JPEG, PNG ou WebP até 10 MB) com verificação do conteúdo do arquivo.
 
 ---
 
-## 🛠️ Tecnologias Utilizadas
+## 🛠️ Tecnologias
 
-* **Linguagem:** Java 17
-* **Framework Principal:** Spring Boot 3.4.0
-* **Persistência:** Spring Data JPA / Hibernate
-* **Banco de Dados:** PostgreSQL
-* **Segurança:** Spring Security + JWT (Biblioteca `jjwt`)
-* **Documentação:** Swagger / SpringDoc OpenAPI
-* **Build e Gerenciamento:** Maven
+| Item | Versão / biblioteca |
+| --- | --- |
+| Linguagem | Java 17 |
+| Framework | Spring Boot 3.4 (Web, Data JPA, Validation) |
+| Banco | PostgreSQL (16 na imagem Docker) |
+| Segurança | JJWT 0.12 e Spring Security Crypto (BCrypt) |
+| Documentação | springdoc-openapi 2.8 (Swagger) |
+| Build | Maven (wrapper `mvnw`) |
+| Utilitários | Lombok |
+| Testes | JUnit 5 e Spring Test |
 
 ---
 
-## 📁 Estrutura do Projeto
+## 📁 Estrutura
 
 ```text
-📦 backend
- ┣ 📂 src/main/java/com/stock4event/backend/
- ┃ ┣ 📂 config/      # Inicializadores (DemoSeedRunner), CORS e WebConfig
- ┃ ┣ 📂 controller/  # Endpoints REST expostos para o aplicativo
- ┃ ┣ 📂 dto/         # Objetos de transferência de dados (Request/Response)
- ┃ ┣ 📂 entity/      # Entidades mapeadas para o banco de dados (JPA)
- ┃ ┣ 📂 exception/   # Tratamento centralizado de erros (GlobalExceptionHandler)
- ┃ ┣ 📂 repository/  # Interfaces do Spring Data para acesso ao PostgreSQL
- ┃ ┗ 📂 service/     # Regras de negócio, cálculos financeiros e validações
- ┣ 📂 src/main/resources/
- ┃ ┣ 📂 static/uploads/        # Diretório de armazenamento de imagens
- ┃ ┣ 📜 application.properties # Configurações de banco, porta e JWT
- ┃ ┗ 📜 data.sql               # Script de carga inicial e migrações
- ┗ 📜 pom.xml                  # Dependências do projeto Maven
+stock4event-backend
+├── src/main/java/com/stock4event/backend
+│   ├── config/       # Filtro JWT, CORS e arquivos estáticos, runners de dados iniciais
+│   ├── controller/   # 24 controllers REST (rotas em /api)
+│   ├── dto/          # 50 classes de entrada e saída da API
+│   ├── entity/       # 20 entidades JPA (uma por tabela)
+│   ├── exception/    # Tratamento central de erros ({"erro": "..."})
+│   ├── repository/   # 20 repositórios Spring Data JPA
+│   └── service/      # 20 services com as regras de negócio
+├── src/main/resources
+│   ├── application.properties
+│   ├── data.sql                  # Perfil "Admin" e ajustes de colunas antigas
+│   └── static/uploads/           # Logos, capas e fotos oficiais do catálogo
+├── src/test/java/...             # Testes JUnit
+├── uploads/produtos/             # Fotos enviadas pelo app (criada na primeira foto)
+├── docs/                         # Esta documentação
+├── Dockerfile
+├── docker-compose.yml
+└── pom.xml
 ```
 
 ---
 
 ## ⚙️ Pré-requisitos
 
-* Java 17 (JDK) instalado
-* PostgreSQL 14 ou superior (Rodando na porta padrão 5432)
-* Git
+- JDK 17
+- PostgreSQL 14 ou mais novo, ou Docker Desktop
+- Git
 
 ---
 
-## 🚀 Como Executar o Projeto
+## ▶️ Como executar
 
-**1. Clone o repositório**
+**1. Banco de dados**
 
-```bash
-git clone [https://github.com/luansantos26/quickstock-backend.git](https://github.com/luansantos26/quickstock-backend.git)
-cd quickstock-backend
-```
-
-**2. Crie o banco de dados**
-
-Acesse o seu PostgreSQL (via pgAdmin, DBeaver ou terminal) e crie o banco vazio:
+Crie um banco vazio chamado `stock4event` e ajuste usuário e senha em `src/main/resources/application.properties`:
 
 ```sql
 CREATE DATABASE stock4event;
 ```
 
-**3. Verifique as credenciais do banco**
+Com Docker, `docker compose up -d db` sobe um PostgreSQL 16 com o banco `quickstock`. Nesse caso, troque o nome do banco na URL do `application.properties`.
 
-As configurações estão no arquivo `src/main/resources/application.properties`. Por padrão, espera-se que o usuário seja `postgres` e a senha `admin` (ou `sua_senha`). Altere se necessário.
+Não é preciso criar tabelas: o Hibernate cria e atualiza tudo ao subir (`spring.jpa.hibernate.ddl-auto=update`).
 
-**4. Inicie o servidor da API**
+**2. API**
 
-Utilize o Maven Wrapper incluso no projeto:
-
-**No Windows:**
 ```bash
+# Windows
 mvnw.cmd spring-boot:run
-```
 
-**No Linux/macOS:**
-```bash
+# Linux / macOS
 ./mvnw spring-boot:run
 ```
 
-O servidor iniciará e a API estará disponível na porta `8081`.
+A API sobe em **http://localhost:8080**. Pela IDE (IntelliJ), rode a classe principal com a pasta do projeto como diretório de trabalho, para a pasta `uploads/` ficar no lugar certo.
+
+> **Docker:** o serviço `api` do `docker-compose.yml` publica a porta 8081, mas a API escuta na 8080 (`server.port`). Ajuste uma das duas antes de usar `docker compose up -d --build`.
+
+**3. Testes**
+
+```bash
+./mvnw test
+```
 
 ---
 
-### 🔑 Conta de Demonstração e Dados (Seeders)
+## 🔑 Contas de demonstração
 
-Ao iniciar a aplicação pela primeira vez, o Hibernate cria as tabelas e o `data.sql` as popula.
-Em seguida, o componente `DemoSeedRunner` cria automaticamente a conta principal para você acessar o app:
+Ao subir, os runners criam (sem duplicar) a conta de demonstração e 8 distribuidoras com 35 produtos.
 
-* **E-mail:** `demo@stock4event.com`
-* **Senha:** `demo1234`
+| Conta | E-mail | Senha | Perfil |
+| --- | --- | --- | --- |
+| Mercado Demo | `demo@stock4event.com` | `demo1234` | Cliente (troca de visão para fornecedor no app) |
+| Fonte Pura Distribuidora de Águas | `fontepura@stock4event.com` | `fornecedor123` | Fornecedor |
+| Refri Agreste Distribuidora | `refriagreste@stock4event.com` | `fornecedor123` | Fornecedor |
+| Pomar Nordeste Sucos | `pomarnordeste@stock4event.com` | `fornecedor123` | Fornecedor |
+| Adega Vale do São Francisco | `adegavsf@stock4event.com` | `fornecedor123` | Fornecedor |
+| Agreste Mix Bebidas | `agrestemix@stock4event.com` | `fornecedor123` | Fornecedor |
 
-Essa conta já possui cartões, PIX, endereços e permite transitar entre as telas de Cliente e Fornecedor. Além dela, 3 distribuidoras já vêm cadastradas com catálogo de produtos e imagens no Marketplace.
+Casa dos Vinhos, Cervejaria Caruaru e Whisky Labs aparecem no marketplace, mas não têm login.
 
----
-
-## 📑 Documentação dos Endpoints (Swagger)
-
-A API possui documentação viva gerada automaticamente. Com o servidor rodando, acesse no seu navegador:
-
-* **Interface Interativa:** `http://localhost:8081/swagger-ui/index.html`
-* **Definição JSON:** `http://localhost:8081/v3/api-docs`
+> Essas senhas existem só para a demonstração. Antes de publicar, troque-as, junto com a senha do banco e a chave do JWT.
 
 ---
 
-## 💡 Notas de Desenvolvimento
+## 💡 Notas
 
-* **Uploads de Imagens:** As imagens enviadas pelo app não vão para um S3, elas ficam armazenadas estaticamente na pasta `src/main/resources/static/uploads/`.
-* **Avanço Automático de Pedidos:** Para facilitar a demonstração do app, os pedidos mudam de status sozinhos baseados no tempo (ex: de "Aguardando" para "Em rota" após 20 segundos). Isso é controlado pela flag `stock4event.pedidos.status-automatico=true` no `application.properties`.
-* **Mapeamento DTO:** Evitamos retornar entidades puras nos Controllers para não expor a senha em hash ou gerar loops infinitos nas relações JPA.
+- **Fotos dos produtos:** as fotos enviadas pelo app ficam em `uploads/produtos/` (fora de `src`) e são servidas em `/uploads/produtos/<arquivo>`. As fotos oficiais do catálogo ficam em `src/main/resources/static/uploads/produtos/`. Os runners de dados iniciais nunca trocam uma foto enviada pelo app.
+- **Etapas automáticas:** para apresentações, `stock4event.pedidos.status-automatico=true` faz as etapas avançarem sozinhas a cada `segundos-por-etapa` (padrão 60). A conclusão continua sendo do cliente. Hoje está desligado.
+- **Fotos da Open Food Facts:** dois produtos do catálogo ainda usam foto da Open Food Facts (licença CC BY-SA) e precisam de internet no celular. Para desligar a conferência dessas fotos: `stock4event.fotos-reais.ativo=false`.
+- **DTOs:** os controllers nunca devolvem entidades, para não expor o hash da senha nem criar laços entre relações JPA.
 
 ---
 
 ## 👨‍💻 Equipe
 
-* Luan Feitosa Santos
-* Jose Italo Silva Cordeiro Dantas
-* Marcelo Vitor Viana da Silva
-* Leticia Viviane Pereira da Silva
-* José Lucas Luiz da Silva
+- Luan Feitosa Santos — líder técnico e back-end
+- Jose Italo Silva Cordeiro Dantas — banco de dados
+- Marcelo Vitor Viana da Silva — analista e front-end
+- Leticia Viviane Pereira da Silva — QA e front-end
+- José Lucas Luiz da Silva — desenvolvedor full stack
+
+Análise e Desenvolvimento de Sistemas — UNINASSAU, Caruaru-PE.
 
 ---
 
 ## 📄 Licença
 
-Este projeto é destinado a fins acadêmicos e de aprendizado, podendo ser expandido para utilização comercial mediante adequações futuras.
+Projeto acadêmico, sem fins comerciais.

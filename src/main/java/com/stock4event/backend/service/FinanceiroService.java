@@ -258,14 +258,19 @@ public class FinanceiroService {
                 .collect(Collectors.toList());
     }
 
-    /** Quanto a distribuidora fatura num pedido do marketplace: o valor dos produtos (o frete não entra). */
+    /**
+     * Quanto a distribuidora fatura num pedido do marketplace: o valor dos produtos, já com o desconto
+     * do plano (o frete não entra). O valor total do pedido inclui o frete, então ele é descontado aqui.
+     */
     private BigDecimal valorVendaMarketplace(SolicitacaoCompra s) {
-        return s.getValorTotal() != null ? s.getValorTotal() : BigDecimal.ZERO;
+        BigDecimal total = s.getValorTotal() != null ? s.getValorTotal() : BigDecimal.ZERO;
+        BigDecimal taxa = s.getTaxaEntrega() != null ? s.getTaxaEntrega() : BigDecimal.ZERO;
+        return total.subtract(taxa).max(BigDecimal.ZERO);
     }
 
+    /** Quanto o cliente gastou no pedido: o valor total já inclui o frete (antes ele era somado duas vezes). */
     private BigDecimal valorCompra(SolicitacaoCompra s) {
-        BigDecimal taxa = s.getTaxaEntrega() != null ? s.getTaxaEntrega() : BigDecimal.ZERO;
-        return s.getValorTotal().add(taxa);
+        return s.getValorTotal() != null ? s.getValorTotal() : BigDecimal.ZERO;
     }
 
     private Map<YearMonth, BigDecimal> agruparComprasPorMes(List<SolicitacaoCompra> compras) {

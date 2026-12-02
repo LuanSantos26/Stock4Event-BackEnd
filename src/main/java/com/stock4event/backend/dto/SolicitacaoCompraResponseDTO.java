@@ -2,6 +2,7 @@ package com.stock4event.backend.dto;
 
 import com.stock4event.backend.entity.ItemSolicitacaoCompra;
 import com.stock4event.backend.entity.SolicitacaoCompra;
+import com.stock4event.backend.service.FreteService;
 import lombok.Getter;
 
 import java.math.BigDecimal;
@@ -23,6 +24,13 @@ public class SolicitacaoCompraResponseDTO {
     private final String metodoPagamento;
     private final String enderecoResumo;
     private final BigDecimal taxaEntrega;
+    /** Faixa do frete (mesma_cidade, mesmo_estado, outro_estado, retirada) e o texto dela. */
+    private final String freteFaixa;
+    private final String freteFaixaLabel;
+    /** Soma dos produtos, antes do desconto e do frete. */
+    private final BigDecimal subtotalProdutos;
+    private final BigDecimal descontoPlano;
+    private final boolean prioridade;
     private final String tipoEntrega;
     private final LocalDateTime criadoEm;
     private final List<ItemSolicitacaoResponseDTO> itens;
@@ -51,6 +59,16 @@ public class SolicitacaoCompraResponseDTO {
         this.enderecoResumo = solicitacao.getEnderecoResumo();
         this.taxaEntrega = solicitacao.getTaxaEntrega();
         this.tipoEntrega = solicitacao.getTipoEntrega() != null ? solicitacao.getTipoEntrega() : "entrega";
+        this.freteFaixa = solicitacao.getFreteFaixa() != null
+                ? solicitacao.getFreteFaixa()
+                : ("retirada".equals(this.tipoEntrega) ? FreteService.RETIRADA : null);
+        this.freteFaixaLabel = this.freteFaixa != null ? FreteService.label(this.freteFaixa) : null;
+        this.subtotalProdutos = itens.stream()
+                .map(ItemSolicitacaoCompra::getSubtotal)
+                .filter(java.util.Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        this.descontoPlano = solicitacao.getDescontoPlano() != null ? solicitacao.getDescontoPlano() : BigDecimal.ZERO;
+        this.prioridade = Boolean.TRUE.equals(solicitacao.getPrioridade());
         this.criadoEm = solicitacao.getCriadoEm();
         this.itens = itens.stream().map(ItemSolicitacaoResponseDTO::new).toList();
         this.statusLabel = statusLabel;

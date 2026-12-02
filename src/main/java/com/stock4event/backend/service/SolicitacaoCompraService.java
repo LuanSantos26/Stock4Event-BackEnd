@@ -1,6 +1,10 @@
 package com.stock4event.backend.service;
 
 import com.stock4event.backend.dto.EnderecoEntregaDTO;
+import com.stock4event.backend.dto.FreteCalculoDTO;
+import com.stock4event.backend.dto.ItemSolicitacaoRequestDTO;
+import com.stock4event.backend.dto.SimulacaoCompraRequestDTO;
+import com.stock4event.backend.dto.SimulacaoCompraResponseDTO;
 import com.stock4event.backend.dto.SolicitacaoCompraRequestDTO;
 import com.stock4event.backend.dto.SolicitacaoCompraResponseDTO;
 import com.stock4event.backend.dto.StatusPedidoDTO;
@@ -18,6 +22,7 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -49,6 +54,8 @@ public class SolicitacaoCompraService {
     @Autowired private ItemPedidoRepository itemPedidoRepository;
     @Autowired private PagamentoRepository pagamentoRepository;
     @Autowired private EstoqueProdutoService estoqueProdutoService;
+    @Autowired private FreteService freteService;
+    @Autowired private AssinaturaService assinaturaService;
 
     /**
      * Avança o status sozinho pelo tempo (uma etapa a cada segundos-por-etapa), para a demo
@@ -61,11 +68,20 @@ public class SolicitacaoCompraService {
     @Value("${stock4event.pedidos.segundos-por-etapa:60}")
     private long segundosPorEtapa;
 
+    /**
+     * Pedidos recebidos, do mais novo ao mais antigo. Pedidos com prioridade (comprador com plano Ambos)
+     * que ainda estão em andamento vêm primeiro.
+     */
     public List<SolicitacaoCompraResponseDTO> listarRecebidas(Long empresaFornecedoraId) {
         return solicitacaoRepository.findByEmpresaFornecedoraIdOrderByCriadoEmDesc(empresaFornecedoraId).stream()
                 .map(this::atualizarStatusDemonstracao)
                 .map(this::toResponse)
+                .sorted(Comparator.comparing((SolicitacaoCompraResponseDTO r) -> !prioritarioEmAndamento(r)))
                 .toList();
+    }
+
+    private static boolean prioritarioEmAndamento(SolicitacaoCompraResponseDTO r) {
+        return r.isPrioridade() && !"entregue".equals(r.getStatus()) && !"cancelada".equals(r.getStatus());
     }
 
     /**
@@ -284,7 +300,6 @@ public class SolicitacaoCompraService {
 
         EnderecoEntrega endereco;
         String enderecoResumo;
-        BigDecimal taxaEntrega;
         if (retirada) {
             // Retirada no local: o endereço é o do fornecedor (o principal, se ele tiver cadastrado).
             endereco = enderecoEntregaRepository
@@ -293,7 +308,6 @@ public class SolicitacaoCompraService {
             enderecoResumo = "Retirada no local: " + (endereco != null
                     ? EnderecoEntregaDTO.formatarResumo(endereco)
                     : fornecedora.getNome());
-            taxaEntrega = BigDecimal.ZERO;
         } else {
             if (dto.getEnderecoEntregaId() == null) {
                 throw new CadastroException(HttpStatus.BAD_REQUEST, "Informe o endereço de entrega.");
@@ -301,7 +315,6 @@ public class SolicitacaoCompraService {
             endereco = enderecoEntregaService.validarEnderecoDaEmpresa(
                     dto.getEnderecoEntregaId(), compradora.getId());
             enderecoResumo = EnderecoEntregaDTO.formatarResumo(endereco);
-            taxaEntrega = dto.getTaxaEntrega() != null ? dto.getTaxaEntrega() : BigDecimal.ZERO;
         }
 
         SolicitacaoCompra solicitacao = new SolicitacaoCompra();
@@ -321,49 +334,24 @@ public class SolicitacaoCompraService {
             solicitacao.setUf(endereco.getUf());
         }
         solicitacao.setTipoEntrega(retirada ? "retirada" : "entrega");
-        solicitacao.setTaxaEntrega(taxaEntrega);
+        // O frete e o desconto do plano são calculados depois dos itens (dependem dos paletes e do subtotal).
+        solicitacao.setTaxaEntrega(BigDecimal.ZERO);
         solicitacao.setStatus("aguardando_liberacao");
         solicitacao.setValorTotal(BigDecimal.ZERO);
         solicitacao = solicitacaoRepository.save(solicitacao);
 
         BigDecimal total = BigDecimal.ZERO;
+        int paletes = 0;
 
         for (var itemDto : dto.getItens()) {
-            Produto produto = produtoRepository.findById(itemDto.getProdutoId())
-                    .orElseThrow(() -> new CadastroException(
-                            HttpStatus.BAD_REQUEST,
-                            "Produto não encontrado: " + itemDto.getProdutoId()
-                    ));
-
-            if (!produto.getEmpresa().getId().equals(fornecedora.getId())) {
-                throw new CadastroException(HttpStatus.BAD_REQUEST, "Produto não pertence ao fornecedor selecionado.");
-            }
-
-            boolean porPalete = "palete".equalsIgnoreCase(
-                    itemDto.getTipoVenda() != null ? itemDto.getTipoVenda().trim() : "");
-            BigDecimal unidades = itemDto.getQuantidade();
-            BigDecimal precoUnitario = produto.getPrecoVenda();
-            BigDecimal subtotal;
-            Integer quantidadePaletes = null;
-            if (porPalete) {
-                if (produto.getPrecoPalete() == null || produto.getUnidadesPorPalete() == null
-                        || produto.getUnidadesPorPalete() <= 0) {
-                    throw new CadastroException(
-                            HttpStatus.BAD_REQUEST,
-                            "O produto " + produto.getNome() + " não é vendido em palete fechado."
-                    );
-                }
-                if (itemDto.getQuantidade().stripTrailingZeros().scale() > 0) {
-                    throw new CadastroException(HttpStatus.BAD_REQUEST, "A quantidade de paletes deve ser um número inteiro.");
-                }
-                quantidadePaletes = itemDto.getQuantidade().intValueExact();
-                unidades = BigDecimal.valueOf((long) quantidadePaletes * produto.getUnidadesPorPalete());
-                subtotal = produto.getPrecoPalete().multiply(BigDecimal.valueOf(quantidadePaletes));
-                precoUnitario = produto.getPrecoPalete()
-                        .divide(BigDecimal.valueOf(produto.getUnidadesPorPalete()), 2, RoundingMode.HALF_UP);
-            } else {
-                subtotal = produto.getPrecoVenda().multiply(unidades);
-            }
+            ItemCalculado calculado = calcularItem(itemDto, fornecedora);
+            Produto produto = calculado.produto();
+            BigDecimal unidades = calculado.unidades();
+            BigDecimal precoUnitario = calculado.precoUnitario();
+            BigDecimal subtotal = calculado.subtotal();
+            Integer quantidadePaletes = calculado.quantidadePaletes();
+            boolean porPalete = quantidadePaletes != null;
+            if (porPalete) paletes += quantidadePaletes;
 
             BigDecimal estoqueAtual = produto.getEstoque() != null ? produto.getEstoque() : BigDecimal.ZERO;
             if (estoqueAtual.compareTo(unidades) < 0) {
@@ -390,7 +378,17 @@ public class SolicitacaoCompraService {
             total = total.add(subtotal);
         }
 
-        solicitacao.setValorTotal(total.add(taxaEntrega));
+        FreteCalculoDTO frete = retirada
+                ? FreteService.retirada(paletes)
+                : freteService.calcularEntrega(fornecedora, endereco, paletes, total);
+        BigDecimal taxaEntrega = frete.valor();
+        BigDecimal descontoPlano = assinaturaService.descontoCompras(compradora.getId(), total);
+
+        solicitacao.setTaxaEntrega(taxaEntrega);
+        solicitacao.setFreteFaixa(frete.faixa());
+        solicitacao.setDescontoPlano(descontoPlano);
+        solicitacao.setPrioridade(assinaturaService.temPrioridade(compradora.getId()));
+        solicitacao.setValorTotal(total.subtract(descontoPlano).add(taxaEntrega));
         solicitacao = solicitacaoRepository.save(solicitacao);
 
         Pedido pedido = criarPedidoMarketplace(
@@ -410,6 +408,105 @@ public class SolicitacaoCompraService {
         solicitacao = solicitacaoRepository.save(solicitacao);
 
         return toResponse(solicitacao);
+    }
+
+    /**
+     * Calcula subtotal, frete, desconto do plano e total de um pedido sem gravar nada.
+     * A sacola usa para mostrar o frete de cada distribuidora antes do pagamento.
+     */
+    public SimulacaoCompraResponseDTO simular(SimulacaoCompraRequestDTO dto) {
+        if (dto.getItens() == null || dto.getItens().isEmpty()) {
+            throw new CadastroException(HttpStatus.BAD_REQUEST, "Informe ao menos um item.");
+        }
+        Empresa compradora = empresaRepository.findById(dto.getEmpresaCompradoraId())
+                .orElseThrow(() -> new CadastroException(HttpStatus.BAD_REQUEST, "Empresa compradora não encontrada."));
+        Empresa fornecedora = empresaRepository.findById(dto.getEmpresaFornecedoraId())
+                .orElseThrow(() -> new CadastroException(HttpStatus.BAD_REQUEST, "Fornecedor não encontrado."));
+        if (!TIPOS_FORNECEDOR.contains(fornecedora.getTipo())) {
+            throw new CadastroException(HttpStatus.BAD_REQUEST, "Empresa informada não é fornecedora.");
+        }
+
+        boolean retirada = "retirada".equalsIgnoreCase(
+                dto.getTipoEntrega() != null ? dto.getTipoEntrega().trim() : "");
+
+        BigDecimal subtotal = BigDecimal.ZERO;
+        int paletes = 0;
+        for (ItemSolicitacaoRequestDTO itemDto : dto.getItens()) {
+            ItemCalculado calculado = calcularItem(itemDto, fornecedora);
+            subtotal = subtotal.add(calculado.subtotal());
+            if (calculado.quantidadePaletes() != null) paletes += calculado.quantidadePaletes();
+        }
+
+        FreteCalculoDTO frete;
+        if (retirada) {
+            frete = FreteService.retirada(paletes);
+        } else {
+            if (dto.getEnderecoEntregaId() == null) {
+                throw new CadastroException(HttpStatus.BAD_REQUEST, "Informe o endereço de entrega.");
+            }
+            EnderecoEntrega endereco = enderecoEntregaService.validarEnderecoDaEmpresa(
+                    dto.getEnderecoEntregaId(), compradora.getId());
+            frete = freteService.calcularEntrega(fornecedora, endereco, paletes, subtotal);
+        }
+
+        BigDecimal desconto = assinaturaService.descontoCompras(compradora.getId(), subtotal);
+        var plano = assinaturaService.planoAtivo(compradora.getId())
+                .filter(p -> p.descontoCompras().signum() > 0);
+        return new SimulacaoCompraResponseDTO(
+                fornecedora.getId(),
+                subtotal.setScale(2, RoundingMode.HALF_UP),
+                paletes,
+                frete,
+                desconto,
+                plano.map(p -> AssinaturaService.percentual(p.descontoCompras())).orElse(0),
+                plano.map(PlanoCatalogo.Plano::nome).orElse(null),
+                subtotal.subtract(desconto).add(frete.valor()).setScale(2, RoundingMode.HALF_UP));
+    }
+
+    /** Preço de um item da sacola: por unidade, ou por palete fechado. */
+    private record ItemCalculado(
+            Produto produto,
+            BigDecimal unidades,
+            BigDecimal precoUnitario,
+            BigDecimal subtotal,
+            Integer quantidadePaletes) {
+    }
+
+    private ItemCalculado calcularItem(ItemSolicitacaoRequestDTO itemDto, Empresa fornecedora) {
+        Produto produto = produtoRepository.findById(itemDto.getProdutoId())
+                .orElseThrow(() -> new CadastroException(
+                        HttpStatus.BAD_REQUEST,
+                        "Produto não encontrado: " + itemDto.getProdutoId()
+                ));
+
+        if (!produto.getEmpresa().getId().equals(fornecedora.getId())) {
+            throw new CadastroException(HttpStatus.BAD_REQUEST, "Produto não pertence ao fornecedor selecionado.");
+        }
+
+        boolean porPalete = "palete".equalsIgnoreCase(
+                itemDto.getTipoVenda() != null ? itemDto.getTipoVenda().trim() : "");
+        if (!porPalete) {
+            BigDecimal unidades = itemDto.getQuantidade();
+            return new ItemCalculado(produto, unidades, produto.getPrecoVenda(),
+                    produto.getPrecoVenda().multiply(unidades), null);
+        }
+
+        if (produto.getPrecoPalete() == null || produto.getUnidadesPorPalete() == null
+                || produto.getUnidadesPorPalete() <= 0) {
+            throw new CadastroException(
+                    HttpStatus.BAD_REQUEST,
+                    "O produto " + produto.getNome() + " não é vendido em palete fechado."
+            );
+        }
+        if (itemDto.getQuantidade().stripTrailingZeros().scale() > 0) {
+            throw new CadastroException(HttpStatus.BAD_REQUEST, "A quantidade de paletes deve ser um número inteiro.");
+        }
+        int quantidadePaletes = itemDto.getQuantidade().intValueExact();
+        BigDecimal unidades = BigDecimal.valueOf((long) quantidadePaletes * produto.getUnidadesPorPalete());
+        BigDecimal subtotal = produto.getPrecoPalete().multiply(BigDecimal.valueOf(quantidadePaletes));
+        BigDecimal precoUnitario = produto.getPrecoPalete()
+                .divide(BigDecimal.valueOf(produto.getUnidadesPorPalete()), 2, RoundingMode.HALF_UP);
+        return new ItemCalculado(produto, unidades, precoUnitario, subtotal, quantidadePaletes);
     }
 
     private Pedido criarPedidoMarketplace(

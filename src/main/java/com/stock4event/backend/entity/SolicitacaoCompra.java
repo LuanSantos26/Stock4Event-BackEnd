@@ -78,6 +78,18 @@ public class SolicitacaoCompra {
     @Column(name = "taxa_entrega", precision = 10, scale = 2)
     private BigDecimal taxaEntrega = BigDecimal.ZERO;
 
+    /** Faixa do frete: mesma_cidade, mesmo_estado, outro_estado ou retirada (ver FreteService). */
+    @Column(name = "frete_faixa", length = 20)
+    private String freteFaixa;
+
+    /** Desconto do plano do comprador (5% dos produtos no plano Ambos). */
+    @Column(name = "desconto_plano", precision = 10, scale = 2)
+    private BigDecimal descontoPlano = BigDecimal.ZERO;
+
+    /** Comprador com plano Ambos: o pedido aparece primeiro para a distribuidora. */
+    @Column(name = "prioridade")
+    private Boolean prioridade = false;
+
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "pedido_id")
     private Pedido pedido;
